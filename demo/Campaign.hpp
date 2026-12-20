@@ -9,6 +9,8 @@ namespace hota {
 using std::string;
 constexpr float floorY=520;
 constexpr int stages=3;
+constexpr float meteorWarning=1.35f;
+constexpr int guardianBonus=40;
 enum Mode { Ready, Fight, Market, Lost, Won, Paused };
 enum Kind { Slime, Bat, Golem, King };
 struct Species {
@@ -17,10 +19,10 @@ struct Species {
     float speed, reach, windup, size;
 };
 constexpr Species species[]={
-    {"Zehir jölesi",40,12,16,95,115,.72f,4},
-    {"Gece kanadı",34,14,20,155,130,.60f,4},
-    {"Taş dev",82,21,30,62,165,1.05f,5},
-    {"Köz kralı",355,27,75,112,198,.80f,6}
+    {"Zehir jölesi",32,8,16,82,115,1.15f,4},
+    {"Gece kanadı",27,9,20,120,130,1.05f,4},
+    {"Taş dev",66,14,30,54,165,1.4f,5},
+    {"Köz kralı",280,18,75,84,198,1.3f,6}
 };
 constexpr const char* zones[]={"Ayışığı Ormanı","Kristal Geçidi","Kül Kalesi"};
 inline const std::vector<std::vector<Kind>> waves[stages]={
@@ -59,17 +61,17 @@ struct Campaign {
     float death=0;
     std::vector<Shot> shots;
     std::vector<Impact> impacts;
-    int maxHp(Kind k)const{return int(species[k].hp*(1+.38f*level));}
-    float pace()const{return 1+.22f*level;}
+    int maxHp(Kind k)const{return int(species[k].hp*(1+.24f*level));}
+    float pace()const{return 1+.11f*level;}
     void hurt(int amount){
         if(h.inv>0)return;
-        int n=std::max(3,int(amount*(1+.32f*level))-armor*4);
+        int n=std::max(3,int(amount*(1+.20f*level))-armor*4);
         if(h.block>0){
             if(h.block<.22f){if(role==4)h.hp=std::min(100,h.hp+5);h.energy=std::min(100,h.energy+25);n=0;}
             else if(h.energy>=8){h.energy-=8;n/=role==2?8:4;}
             particles(h.x,h.y-65,1);
         }
-        h.inv=.52f;shake=.12f;
+        h.inv=.72f;shake=.12f;
         if(n){h.hurt=.23f;h.hp=std::max(0,h.hp-n);particles(h.x,h.y-60,0);}
         if(!h.hp){mode=Lost;death=0;}
     }
@@ -79,7 +81,7 @@ struct Campaign {
     }
     int stage=0,wave=0,gold=0,sword=0,armor=0,potions=2,kills=0;
     int savedGold=0,savedPotions=2,savedKills=0;
-    float time=0,next=0,notice=0,shake=0,meteor=0,target=0;
+    float time=0,next=0,notice=0,shake=0,meteor=0,target=0,attackGap=0;
     string message;
     Mode mode=Ready;
     std::vector<Monster> mobs;
@@ -89,16 +91,16 @@ struct Campaign {
     int damage() const {return 18+6*sword;}
     void say(const string& s){message=s;notice=1.35f;}
     void spawn(){
-        meteor=0;
+        meteor=attackGap=0;
         int i=0;
         for(auto kind:waves[stage][wave]){
             float side=h.x<640?1:-1;
             float x=i==1 ? (side>0?65:1215) : (side>0?985:295)+side*(i*95);
             if(std::abs(x-h.x)<185) x=side>0?800:480;
-            if(kind==King){meteor=1.6f;target=h.x;}
-            mobs.push_back({kind,x,0,0,.4f+i*.32f,maxHp(kind),x>h.x?-1:1});
+            if(kind==King){meteor=2.7f;target=h.x;}
+            mobs.push_back({kind,x,0,0,.65f+i*.55f,maxHp(kind),x>h.x?-1:1});
             if(wave==2 && stage<2 && i==1){
-                auto& b=mobs.back();b.boss=stage;b.hp+=55;
+                auto& b=mobs.back();b.boss=stage;b.hp+=guardianBonus;
             }
             ++i;
         }
@@ -179,6 +181,7 @@ struct Campaign {
                 if(mode==Lost)return;
             }
         }
+        attackGap-=dt;
         for(auto& m:mobs){
             auto s=species[m.kind];
             float dx=h.x-m.x,d=std::abs(dx);
@@ -203,30 +206,27 @@ struct Campaign {
             if(m.stun>0)continue;
             if(m.kind==King){
                 meteor-=dt;
-                if(meteor>.85f)target=h.x;
+                if(meteor>meteorWarning)target=h.x;
                 if(meteor<=0){
                     particles(target,floorY-30,0);shake=.18f;
                     if(std::abs(h.x-target)<92 && h.inv<=0){
-                        hurt(24);if(mode==Lost)return;
+                        hurt(16);if(mode==Lost)return;
                     }
-                    meteor=m.hp<maxHp(m.kind)/2?1.65f:2.55f;
+                    meteor=3.9f;
                 }
             }
             if(m.timer>0){
                 m.timer-=dt*pace();
                 if(m.timer<=0){
                     m.recover=.26f;
-                    if(m.boss>=0){
-                        for(int i=-1;i<=1;i++)shoot(m.x,floorY-95,m.aim,m.alt-60+i*110,1,s.damage,285*pace());
-                    }
-                    m.wait=(m.kind==King?.44f:.92f)/pace();
+                    m.wait=(m.kind==King?1.55f:1.75f)/pace();
                     if(m.kind==Slime || m.kind==Bat){
                         m.x=std::clamp(m.aim,55.f,1225.f);
                         if(std::abs(m.x-h.x)<85 && std::abs(m.alt-h.y)<95)hurt(s.damage);
                     }else{
                         shake=.15f;
-                        for(int dir:{-1,1})shoot(m.x,floorY-24,m.x+dir*800,floorY-24,0,s.damage,380*pace());
-                        if(m.kind==King || level>=2 || h.y<floorY-100)shoot(m.x,floorY-95,h.x,h.y-60,1,s.damage,415*pace());
+                        // Ground shockwaves always follow the floor. Jump or guard.
+                        for(int dir:{-1,1})shoot(m.x,floorY-24,m.x+dir*800,floorY-24,0,s.damage,285*pace());
                     }
                     particles(m.x,m.alt-35,0);
                     if(mode==Lost)return;
@@ -241,7 +241,10 @@ struct Campaign {
                            std::abs(other.x-m.x)<100 && std::abs(h.x-other.x)<d)blocked=true;
                     if(!blocked)m.x+=m.face*dt*s.speed*pace();
                 }
-                else if(m.wait<=0){
+                else if(m.wait<=0 && attackGap<=0 &&
+                        (m.kind!=King || meteor>meteorWarning+s.windup/pace())){
+                    // Leave a clear reaction window before the next monster winds up.
+                    attackGap=(s.windup+.20f)/pace();
                     m.timer=s.windup;m.aim=h.x;m.alt=h.y;
                 }
             }

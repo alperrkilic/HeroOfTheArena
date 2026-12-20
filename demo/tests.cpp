@@ -4,6 +4,18 @@
 
 using namespace hota;
 int main(){
+    Campaign timing;timing.enter();
+    timing.mobs[0].x=400;timing.mobs[0].wait=0;
+    timing.mobs.push_back({Bat,480,0,0,0,timing.maxHp(Bat)});
+    timing.tick(.01f,{});
+    assert(timing.mobs[0].timer>0 && timing.mobs[1].timer==0);
+    float aim=timing.mobs[0].aim;
+    Input retreat;retreat.move=-1;
+    for(int i=0;i<110;i++)timing.tick(.01f,retreat);
+    assert(timing.mobs[0].aim==aim && timing.h.hp==100 && timing.mobs[1].timer==0);
+    Campaign slam;slam.enter();slam.mobs={{Golem,495,0,0,0,100}};
+    for(int i=0;i<135;i++)slam.tick(.01f,{});
+    assert(slam.shots.size()==2 && slam.shots[0].vy==0 && slam.shots[1].vy==0);
     Campaign ptest;ptest.enter();
     Input jump;jump.jump=true;ptest.tick(.01f,jump);
     for(int i=0;i<80;i++)ptest.tick(.01f,{});
@@ -25,7 +37,7 @@ int main(){
     Campaign g;g.level=0;
     assert(!g.buy(0));
     g.enter();
-    for(int i=0;i<60*45 && g.mode==Fight;i++)g.tick(1.f/60,{});
+    for(int i=0;i<60*90 && g.mode==Fight;i++)g.tick(1.f/60,{});
     assert(g.mode==Lost);
     g.enter();assert(g.h.hp==100 && g.gold==0);
     g.mode=Market;g.gold=39;
@@ -41,9 +53,9 @@ int main(){
     g.mode=Paused;float time=g.time;g.tick(.1f,p);assert(time==g.time);
     g.enter();assert(g.mode==Fight);
     g.stage=2;g.wave=2;g.mobs.clear();g.spawn();g.meteor=.005f;
-    g.target=g.h.x;g.tick(.01f,{});assert(g.h.hp==45);
+    g.target=g.h.x;g.tick(.01f,{});assert(g.h.hp==53);
     Input dodge;dodge.dodge=true;g.meteor=.005f;g.h.inv=0;g.tick(.01f,dodge);
-    assert(g.h.hp==45);
+    assert(g.h.hp==53);
     for(int fps:{30,60,120}){
         Campaign a;a.enter();
         int shops=0;
