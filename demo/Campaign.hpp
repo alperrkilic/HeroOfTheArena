@@ -41,10 +41,11 @@ struct Monster {
     float x, timer=0, flash=0, wait=.4f;
     int hp, face=-1;
     float aim=0,alt=0,stun=0,recover=0;
+    int boss=-1;
     float height() const {return kind==Bat ? 172.f : 0.f;}
 };
 struct Spark {float x,y,vx,vy,life; int type;};
-struct Input { int move=0; bool jump=false,slash=false,burst=false,dodge=false,potion=false,heavy=false,guard=false,drop=false; };
+struct Input { int move=0; bool jump=false,slash=false,burst=false,dodge=false,potion=false,heavy=false,guard=false,drop=false; float aimX=640,aimY=455; };
 struct Hero {
     float x=270,y=floorY,vy=0,cool=0,inv=0,dash=0,dashCD=0,attack=0,nova=0;
     float duration=.3f,block=0,hurt=0,fall=0;
@@ -96,6 +97,9 @@ struct Campaign {
             if(std::abs(x-h.x)<185) x=side>0?800:480;
             if(kind==King){meteor=1.6f;target=h.x;}
             mobs.push_back({kind,x,0,0,.4f+i*.32f,maxHp(kind),x>h.x?-1:1});
+            if(wave==2 && stage<2 && i==1){
+                auto& b=mobs.back();b.boss=stage;b.hp+=55;
+            }
             ++i;
         }
     }
@@ -160,14 +164,10 @@ struct Campaign {
             }
             if(role==1){
                 hit=false;
-                float best=1100,tx=h.x+h.face*800,ty=h.y-60;
-                for(auto& m:mobs){
-                    if(in.heavy && !nova)shoot(m.x,95,m.x,floorY,4,damage()*2,810);
-                    else if((m.x-h.x)*h.face>=-25 && std::abs(m.x-h.x)<best){
-                        best=std::abs(m.x-h.x);tx=m.x;ty=floorY-m.height()-35;
-                    }
-                }
-                if(nova || !in.heavy)shoot(h.x,h.y-66,tx,ty,nova?3:2,damage()*(nova?3:1),960);
+                h.face=in.aimX<h.x?-1:1;
+                if(in.heavy && !nova){
+                    for(int i=-1;i<=1;i++)shoot(in.aimX+i*88,90,in.aimX+i*88,floorY,4,damage()*2,810);
+                }else shoot(h.x,h.y-66,in.aimX,in.aimY,nova?3:2,damage()*(nova?3:1),960);
             }
         }
         for(auto& fx:impacts)fx.age+=dt;
@@ -185,7 +185,7 @@ struct Campaign {
             m.flash-=dt;m.wait-=dt;
             m.stun-=dt;m.recover-=dt;
             int dealt=0;
-            for(auto& b:shots)if(b.life>0 && b.type>=2 && std::abs(b.x-m.x)<55 && std::abs(b.y-floorY+m.height()+42)<55){
+            for(auto& b:shots)if(b.life>0 && b.type>=2 && std::abs(b.x-m.x)<55 && b.y<floorY-m.height()+10 && b.y>floorY-m.height()-(m.boss>=0?175:m.kind==King?145:95)){
                 impacts.push_back({m.x,floorY-m.height(),0,b.type+9});
                 b.life=0;dealt+=b.power;if(b.type==3)m.stun=1.6f;
             }
@@ -216,6 +216,9 @@ struct Campaign {
                 m.timer-=dt*pace();
                 if(m.timer<=0){
                     m.recover=.26f;
+                    if(m.boss>=0){
+                        for(int i=-1;i<=1;i++)shoot(m.x,floorY-95,m.aim,m.alt-60+i*110,1,s.damage,285*pace());
+                    }
                     m.wait=(m.kind==King?.44f:.92f)/pace();
                     if(m.kind==Slime || m.kind==Bat){
                         m.x=std::clamp(m.aim,55.f,1225.f);

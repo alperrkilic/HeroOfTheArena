@@ -13,11 +13,13 @@ int main(){
     assert(ptest.h.y==floorY);
     for(int r=0;r<6;r++){
         Campaign t;t.role=r;t.enter();t.mobs[0].x=405;
-        Input strong;strong.heavy=true;t.tick(.01f,strong);
+        Input strong;strong.aimX=405;strong.heavy=true;t.tick(.01f,strong);
         for(int i=0;i<50;i++)t.tick(.01f,{});
-        assert(!t.mobs.empty() && t.mobs.front().hp<t.maxHp(Slime));
+        assert(t.kills==1 || t.mobs.front().hp<t.maxHp(Slime));
         t.h.block=.1f;t.hurt(20);assert(t.h.hp==100);
     }
+    Campaign bow;bow.role=1;bow.enter();Input fire;fire.slash=true;fire.aimX=50;fire.aimY=220;
+    bow.tick(.01f,fire);assert(bow.shots.size()==1 && bow.shots[0].vx<0 && bow.shots[0].vy<0);
     Campaign nightmare;nightmare.level=3;
     assert(nightmare.maxHp(King)>ptest.maxHp(King));
     Campaign g;g.level=0;
@@ -74,5 +76,7 @@ int main(){
         a.enter();assert(a.mode==Ready && a.gold==0 && a.stage==0);
     }
 }
+
+
 
 

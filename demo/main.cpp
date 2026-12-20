@@ -22,7 +22,7 @@ struct Arena {
         return names[game.role];
     }
     void select(int n){
-        game.role=(n+6)%6;
+        game.role=(n+6)%6;makeVoices();
         string folder[]={"Fire Knight","Leaf Archer","Ground Monk","BladeKeeper","Water","Wind"};
         string paths[]={"idle","run","1_atk","2_atk","sp_atk","defend","jump_up","jump_down","take_hit","death","arrow","arrow_hit","arrow_hit_entangle","arrow_shower_effect"};
         for(int i=0;i<14;i++){
@@ -36,7 +36,7 @@ struct Arena {
             }
         }
     }
-    void menu(){int r=game.role,d=game.level;game=Campaign();game.role=r;game.level=d;}
+    void menu(){page=ArenaPage;pos=goal={640,490};seals=loot=0;place=-1;aiming=false;int r=game.role,d=game.level;game=Campaign();game.role=r;game.level=d;}
     sf::Music music;
     sf::SoundBuffer tones[6];
     sf::Sound sounds[6];
@@ -47,9 +47,9 @@ struct Arena {
         int hp=h.hp,coins=game.gold;
         float swing=h.attack,inv=h.inv;
         game.tick(dt,input);
-        if(h.hp<hp)play(1);else if(h.inv>inv && h.block>0)play(4);
+        if(h.hp<hp){play(1);grunt(1);}else if(h.inv>inv && h.block>0)play(4);
         if(game.shake==.15f && h.nova<=0)play(5);
-        if(h.attack>swing)play(h.nova>0?2:0);
+        if(h.attack>swing){play(h.nova>0?2:0);if(h.style||voice.getStatus()!=sf::Sound::Playing)grunt(h.style==2?2:0);}
         if(game.gold>coins)play(3);
     }
     sf::Vector2f mouse{-1,-1};
@@ -60,6 +60,12 @@ struct Arena {
         pixelArt(hero,knight);pixelArt(creature[0],slime);pixelArt(creature[1],bat);
         pixelArt(creature[2],golem);pixelArt(creature[3],king);
         select(0);
+        string paths[]={"idle/idle_","run/run_","1_atk/atk_","take_hit/take_hit_"};
+        for(int i=0;i<2;i++)for(int j=0;j<4;j++)for(int n=1;n<24;n++){
+            string file=string("../demo/guardians/")+(i?"FrostGuardian/":"DemonSlime/")+paths[j]+to_string(n)+".png";
+            if(!fs::exists(file))break;
+            bosses[i][j].emplace_back();bosses[i][j].back().loadFromFile(file);
+        }
         std::mt19937 noise(11);
         for(int i=0;i<6;i++){
             std::vector<sf::Int16> samples;
@@ -173,16 +179,27 @@ struct Arena {
         }
         if(m.stun>0)sp.setColor(blue);
         sp.setRotation(m.face*(m.flash>0?-15:m.recover>0?12:progress*10));
-        t.draw(sp);
         float top=y-sz.y*s.size-24;
+        if(m.boss>=0 && !bosses[m.boss][0].empty()){
+            int k=m.flash>0?3:m.timer>0?2:m.wait>0?0:1;
+            auto& seq=bosses[m.boss][k];
+            if(!seq.empty()){
+                int f=k==2?int(progress*seq.size()):int(game.time*11)%seq.size();
+                sp.setTexture(seq[std::clamp(f,0,int(seq.size())-1)],true);
+                sp.setOrigin(m.boss?95:145,m.boss?110:158);
+                sp.setScale(-m.face*1.65f,1.65f);top=y-198;
+            }
+        }
+        t.draw(sp);
         float barX=std::clamp(x,68.f,1212.f);
-        panel(barX-53,top-5,106,14);bar(barX-50,top-2,100,8,float(m.hp)/game.maxHp(m.kind),red);
+        panel(barX-53,top-5,106,14);bar(barX-50,top-2,100,8,float(m.hp)/(game.maxHp(m.kind)+(m.boss>=0?55:0)),red);
         if(m.timer>0){
             box(t,x-15,top-44,30,34,red);label("!",x,top-41,30,ink,.5f);
         }else{
             const char* en[]={"Slime","Nightwing","Stone giant","Ember king"};
             const char* de[]={"Schleim","Nachtflügel","Steinriese","Glutkönig"};
             string n=tr(s.name,en[m.kind],de[m.kind]);
+            if(m.boss>=0)n=m.boss?tr("Buz Muhafızı","Frost Guardian","Frostwächter"):tr("İblis","Demon Slime","Schleimdämon");
             sf::Text name(sf::String::fromUtf8(n.begin(),n.end()),font,19);
             name.setOutlineThickness(2);name.setOutlineColor(ink);
             name.setPosition(barX-name.getLocalBounds().width/2,top-35);t.draw(name);
@@ -200,8 +217,144 @@ struct Arena {
         if(s=="Satın alındı")return tr(s,"Purchased","Gekauft");
         return s.substr(0,s.find(' '))+tr(" can"," HP"," LP");
     }
+    enum Page { ArenaPage, Prologue, World, Chapter };
+    Page page=ArenaPage;
+    sf::Vector2f pos{640,490},goal=pos;
+    const sf::Vector2f gates[3]={{258,370},{999,370},{640,193}};
+    const sf::Vector2f caches[3]={{405,178},{1112,524},{153,513}};
+    int seals=0,loot=0,place=-1;
+    bool aiming=false;
+    sf::SoundBuffer voices[3];
+    sf::Sound voice;
+    std::vector<sf::Texture> bosses[2][4];
+    void makeVoices(){
+        voice.stop();voice.resetBuffer();
+        float base[]={117,197,97,128,222,158};
+        for(int i=0;i<3;i++){
+            int length=i==2?11200:5600;
+            std::vector<sf::Int16> data(length);
+            float phase=0;
+            std::mt19937 rand(77);
+            for(int j=0;j<length;j++){
+                float u=float(j)/length;
+                float f=base[game.role]*(i==0?1.5f-u:i==1?1.2f-.6f*u:1+.45f*std::sin(u*4));
+                phase+=6.283185f*f/22050;
+                float amp=std::min(1.f,u*14)*std::pow(1-u,1.3f);
+                float v=.23f*std::sin(phase)+.12f*(int(rand()%200)-100)/100;
+                for(int k=2;k<24;k++){
+                    float a=(k*f-(i==1?510:810))/180,b=(k*f-(i==2?1630:1250))/230;
+                    v+=std::sin(k*phase)*(.29f*std::exp(-a*a)+.14f*std::exp(-b*b));
+                }
+                data[j]=std::clamp(v*amp,-1.f,1.f)*10500;
+            }
+            voices[i].loadFromSamples(data.data(),data.size(),1,22050);
+        }
+    }
+    void grunt(int i){
+        if(!silent){voice.setBuffer(voices[i]);voice.play();}
+    }
+    void advance(){
+        aiming=false;
+        if(page==Prologue){page=World;return;}
+        if(page==World){
+            if(place>=0 && !(seals&(1<<place)) && (place!=2||seals==3))page=Chapter;
+            return;
+        }
+        if(page==Chapter){
+            game.stage=place;game.savedGold=game.gold;game.savedPotions=game.potions;game.savedKills=game.kills;game.mode=Ready;game.enter();page=ArenaPage;return;
+        }
+        if(game.mode==Ready){page=Prologue;return;}
+        if(game.mode==Won){menu();return;}
+        if(game.mode==Market){
+            seals|=1<<game.stage;game.mode=Ready;page=World;place=-1;goal=pos;
+            return;
+        }
+        game.enter();
+    }
+    void travel(float dt,int dx,int dy){
+        if(dx||dy)goal=pos+sf::Vector2f(dx*300.f,dy*300.f);
+        auto d=goal-pos;float len=std::hypot(d.x,d.y);
+        if(len>0)pos+=d*std::min(1.f,dt*305/len);
+        pos.x=std::clamp(pos.x,75.f,1205.f);pos.y=std::clamp(pos.y,130.f,558.f);
+        if(dx||dy)goal=pos;
+        place=-1;
+        for(int i=0;i<3;i++){
+            auto a=pos-gates[i],b=pos-caches[i];
+            if(std::hypot(a.x,a.y)<80)place=i;
+            if(!(loot&(1<<i)) && std::hypot(b.x,b.y)<36){
+                loot|=1<<i;game.gold+=12;play(3);
+            }
+        }
+        game.time+=dt;
+    }
+    void world(){
+        box(t,0,0,W,H,ink);
+        center(tr("Şafak Vadisi","Vale of Dawn","Tal der Morgenröte"),20,37,gold);
+        label(to_string(game.gold)+tr(" altın"," gold"," Gold"),61,36,22,gold);
+        label(to_string((seals&1)+(seals>>1))+" / 2 "+tr("mühür","seals","Siegel"),1215,36,22,blue,1);
+        for(int y=0;y<42;y++)for(int x=0;x<100;x++){
+            int px=40+x*12,py=85+y*12;
+            float w=std::sin(x*.38f)+std::cos(y*.54f)+std::sin(x*.13f+y*.31f);
+            unsigned c=py<217+w*17?(w>0?0x703643:0x633448):px<655+w*26?(w>0?0x21534e:0x204846):(w>0?0x384f77:0x354369);
+            if(std::abs(px-640-100*std::sin(py*.021f))<31)c=0x2181a1;
+            box(t,px,py,12,12,rgb(c));
+        }
+        for(int i=0;i<155;i++){
+            int x=65+i*173%1145,y=124+i*79%439;
+            if(y<225 || (x>455&&x<825))continue;
+            for(int j=0;j<4;j++)box(t,x-3*j,y-16+5*j,6+j*6,6,rgb(x<640?0x143933:0x798bb9));
+        }
+        for(int i=0;i<3;i++){
+            auto p=gates[i];
+            for(int j=1;j<26;j++){
+                auto a=sf::Vector2f(640,490)+(p-sf::Vector2f(640,490))*(j/26.f);
+                box(t,a.x,a.y,6,6,gold);
+            }
+            if(!(loot&(1<<i))){
+                auto q=caches[i];box(t,q.x-15,q.y-10,30,22,ink);box(t,q.x-12,q.y-8,24,16,rgb(0xb86737));
+                box(t,q.x-12,q.y-3,24,4,gold);box(t,q.x-3,q.y-3,6,9,gold);
+            }
+            C color=seals&(1<<i)?blue:i==2&&seals!=3?muted:gold;
+            panel(p.x-128,p.y-91,256,38,color);
+            label(zone(i),p.x,p.y-81,21,color,.5f);
+            for(int dir:{-1,1})box(t,p.x+dir*27-9,p.y-37,18,53,color);
+            box(t,p.x-36,p.y-35,72,16,color);box(t,p.x-17,p.y-19,34,35,ink);
+        }
+        sf::Sprite marker(hero);marker.setScale(3,3);marker.setOrigin(10,16);
+        if(!clips[0].empty()){
+            auto& seq=clips[0];marker.setTexture(seq[int(game.time*8)%seq.size()],true);
+            marker.setOrigin(132,127);marker.setScale(1.45f,1.45f);
+        }
+        marker.setPosition(pos.x,pos.y+10);t.draw(marker);
+        string hint=tr("Bir kapıya yürü veya haritaya tıkla","Walk to a gate or click the map","Gehe zu einem Tor oder klicke auf die Karte");
+        if(place>=0)hint=(seals&(1<<place))?tr("Mühür alındı","Seal recovered","Siegel geborgen"):
+            place==2&&seals!=3?tr("İki mühür gerekli","Two seals required","Zwei Siegel nötig"):zone(place)+"   [ ENTER ]";
+        center(hint,610,25,gold);
+        center(tr("Sandıklar  +12 altın","Chests  +12 gold","Truhen  +12 Gold"),661,19,muted);
+    }
+    void story(){
+        bool intro=page==Prologue;
+        int n=intro?0:place+1;
+        string lines[]={
+            tr("Köz Kralı gün doğarken güneşi çaldı.","At dawn, the Ember King stole the sun.","Bei Tagesanbruch stahl der Glutkönig die Sonne."),
+            tr("Ormanda bir çan çalıyor. İpi tutan el artık insan değil.","A bell tolls in the woods. No human hand pulls its rope.","Eine Glocke läutet im Wald. Kein Mensch zieht am Seil."),
+            tr("Geçitteki buzun altında son güneş ışığı titriyor.","The last ray of sunlight flickers beneath the ice.","Unter dem Eis flackert der letzte Sonnenstrahl."),
+            tr("İki mühür birleşti. Kalenin kapısı aralandı.","The seals join. The castle gate creaks open.","Die Siegel vereinen sich. Das Burgtor öffnet sich.")};
+        string tasks[]={
+            tr("Orman ve geçitteki mühürleri bul. Kaleye şafağı geri getir.","Find both seals in the forest and pass. Bring back dawn.","Finde die Siegel in Wald und Pass. Lass die Sonne aufgehen."),
+            tr("İblisi yen ve çanın içindeki mührü al.","Slay the demon and take the seal inside the bell.","Besiege den Dämon und hole das Siegel aus der Glocke."),
+            tr("Buz Muhafızı bir mührü göğsünde saklıyor.","The Frost Guardian carries a seal in its chest.","Der Frostwächter trägt ein Siegel in seiner Brust."),
+            tr("Kralın tacını kır. Güneşi serbest bırak.","Break the crown. Free the sun.","Zerbrich die Krone. Befreie die Sonne.")};
+        panel(116,102,1048,456,gold);
+        center(intro?tr("Çalınan Şafak","The Stolen Dawn","Die gestohlene Morgenröte"):zone(place),152,40,gold);
+        center(lines[n],239,24);center(tasks[n],293,23,blue);
+        center(intro?tr("Harita: WASD veya fare   /   Okçu: fareyle nişan al, sol tuşu bırak","Map: WASD or mouse   /   Archer: aim and release left click","Karte: WASD oder Maus   /   Schütze: zielen und links loslassen"):role(),372,21,muted);
+        button(412,453,456,(intro?tr("Harita","Map","Karte"):tr("Savaş","Fight","Kampf"))+"   [ ENTER ]");
+    }
+
     void hud(){
         auto& g=game;auto h=g.h;
+        if(page!=Prologue){
         panel(24,22,337,106);
         label(role(),43,37,21,gold);label(to_string(h.hp)+" / 100",341,37,20,paper,1);
         bar(43,66,298,15,h.hp/100.f,red);bar(43,91,298,10,h.energy/100.f,blue);
@@ -211,6 +364,8 @@ struct Arena {
         label(tr("DALGA  ","WAVE  ","WELLE  ")+to_string(g.wave+1)+" / 3",969,38,21);
         label(to_string(g.gold)+tr(" ALTIN"," GOLD"," GOLD"),1236,38,21,gold,1);
         label(tr("Güç +","Power +","Kraft +")+to_string(g.sword)+tr("     Zırh +","   Armor +","   Schutz +")+to_string(g.armor)+tr("     İksir ","   Potions ","   Trank ")+to_string(g.potions),969,71,18,muted);
+        }
+        if(page==Prologue){
         box(t,0,600,W,120,ink);box(t,0,600,W,2,edge);
         const string keys[]={"A / D","SPACE","S",classic?"Q":"J",classic?"W":"L",classic?"R":"K",classic?"E":"F","SHIFT",classic?"H":"Q","ESC"};
         const string help[]={tr("Hareket","Move","Laufen"),tr("Zıpla","Jump","Springen"),tr("İn","Drop","Runter"),tr("Hızlı","Light","Leicht"),tr("Ağır","Heavy","Schwer"),tr("Özel","Special","Spezial"),tr("Savun","Guard","Block"),tr("Atıl","Dash","Sprint"),tr("İksir","Potion","Trank"),tr("Mola","Pause","Pause")};
@@ -219,6 +374,8 @@ struct Arena {
             C c=(i==5&&h.energy<60)||(i==7&&h.dashCD>0)||(i==8&&!g.potions)?edge:gold;
             label(keys[i],x,623,22,c,.5f);label(help[i],x,661,18,muted,.5f);
             if(i==5||i==7)bar(x-46,692,92,4,i==5?h.energy/60.f:1-h.dashCD/1.15f,blue);
+        }
+        return;
         }
         if(g.mode==Ready){
             panel(355,125,570,384,gold);
@@ -243,9 +400,15 @@ struct Arena {
         }else if(g.mode==Fight){
             if(g.next>0)center(tr("Dalga temizlendi!","Wave cleared!","Welle geschafft!"),550,25,gold);
             else if(g.notice>0)center(notice(),550,25,gold);
-            else {
-                box(t,0,544,W,42,C(15,13,35,225));
-                center(g.meteor>0?tr("Göktaşı için kırmızı alandan çık veya SHIFT ile atıl!","Dodge the meteor with SHIFT!","Weiche dem Meteor mit SHIFT aus!"):tr("Kırmızı işarette saldırı alanından çık.   İsabetler enerji doldurur.","Avoid red markers. Hits restore energy.","Meide rote Flächen. Treffer geben Energie."),555,20,paper);
+            else if(g.role==1){
+                auto p=mouse;
+                if(aiming){
+                    sf::Vector2f start(h.x,h.y-66);
+                    for(int i=1;i<22;i++){
+                        auto v=start+(p-start)*(i/22.f);box(t,v.x-2,v.y-2,5,5,gold);
+                    }
+                }
+                box(t,p.x-14,p.y-1,29,3,gold);box(t,p.x-1,p.y-14,3,29,gold);
             }
         }
     }
@@ -255,7 +418,7 @@ struct Arena {
         if(g.mode==Market){
             center(tr("BÖLÜM TAMAMLANDI   /   ","STAGE CLEAR   /   ","GESCHAFFT   /   ")+to_string(g.gold)+tr(" ALTIN"," GOLD"," GOLD"),129,22,gold);
             center(tr("Gezgin marketi","Traveling merchant","Wanderhändler"),176,42);
-            const string names[]={"Kılıç",tr("Zırh","Armor","Rüstung"),tr("Can iksiri","Potion","Heiltrank")};
+            const string names[]={tr("Silah","Weapon","Waffe"),tr("Zırh","Armor","Rüstung"),tr("Can iksiri","Potion","Heiltrank")};
             const string info[]={tr("+6 saldırı","+6 attack","+6 Angriff"),tr("-4 alınan hasar","-4 damage taken","-4 Schaden"),tr("+40 can","+40 HP","+40 LP")};
             for(int i=0;i<3;i++){
                 int x=201+i*300;
@@ -266,17 +429,23 @@ struct Arena {
                 button(x+17,386,244,"["+to_string(i+1)+"]  "+to_string(g.price(i))+tr(" altın"," gold"," Gold"));
             }
             center(g.notice>0?notice():tr("Sonraki bölümde canın tamamen yenilenir.","Full health at the next stage.","Volles Leben im nächsten Gebiet."),483,21,paper);
-            button(394,532,492,zone(g.stage+1)+"   [ ENTER ]");
+            button(394,532,492,tr("Harita","Map","Karte")+"   [ ENTER ]");
         }else{
             bool lost=g.mode==Lost,won=g.mode==Won;
             center(won?tr("Arena senin!","Victory!","Sieg!"):lost?tr("Yenildin","Defeat","Niederlage"):tr("Mola","Pause","Pause"),181,57,gold);
             center(to_string(g.kills)+tr(" canavar   /   "," monsters   /   "," Monster   /   ")+to_string(g.gold)+tr(" altın"," gold"," Gold"),282,28);
-            center(lost?tr("Bölüm başındaki altın ve iksirlerin geri gelir.","Stage gold and potions restored on retry.","Beim Neustart erhältst du Gold und Tränke zurück."):won?tr("Köz kralı düştü. Üç bölge de güvende.","The Ember King has fallen.","Der Glutkönig ist besiegt."):tr("Seri vuruş için hızlı saldırıyı basılı tut.","Hold light attack to chain hits.","Halte die Taste für leichte Angriffe gedrückt."),351,24,muted);
+            center(lost?tr("Bölüm başındaki altın ve iksirlerin geri gelir.","Stage gold and potions restored on retry.","Beim Neustart erhältst du Gold und Tränke zurück."):won?tr("Taç kırıldı. Vadide ilk kez gün doğdu.","The crown shatters. Dawn returns to the valley.","Die Krone zerbricht. Die Sonne geht wieder auf."):tr("Seri vuruş için hızlı saldırıyı basılı tut.","Hold light attack to chain hits.","Halte die Taste für leichte Angriffe gedrückt."),351,24,muted);
             button(428,445,424,string(won?tr("Ana ekran","Main menu","Hauptmenü"):lost?tr("Tekrar dene","Retry","Noch einmal"):tr("Devam","Resume","Weiter"))+"   [ ENTER ]");
             center(tr("Menü [B]     Çıkış [X]     Ses [M]     Dil [T]","Menu [B]     Exit [X]     Sound [M]     Language [T]","Menü [B]     Ende [X]     Ton [M]     Sprache [T]"),550,19,muted);
         }
     }
     void draw(){
+        if(page!=ArenaPage){
+            t.setView(sf::View(sf::FloatRect(0,0,W,H)));
+            if(page==World)world();
+            else {sf::Sprite back(bg[page==Chapter?place:0]);back.setScale(4,4);t.draw(back);if(page==Prologue)hud();story();}
+            return;
+        }
         auto& g=game;
         sf::View view(sf::FloatRect(0,0,W,H));
         if(g.shake>0)view.move(6*std::sin(g.time*131),4*std::cos(g.time*120));
@@ -321,6 +490,13 @@ struct Arena {
         if(g.mode!=Ready && g.mode!=Fight && (g.mode!=Lost||g.death>1.1f))overlay();
     }
     void click(){
+        if(page==World){
+            if(place>=0 && std::hypot(mouse.x-gates[place].x,mouse.y-gates[place].y)<90)advance();
+            else goal=mouse;
+            return;
+        }
+        if(page!=ArenaPage){if(over(412,453,456,53))advance();return;}
+        if(game.mode==Fight){aiming=game.role==1;return;}
         auto mode=game.mode;
         if(mode==Ready){
             if(over(380,479,520,28)){classic=!classic;return;}
@@ -334,9 +510,9 @@ struct Arena {
         }
         if(mode==Market){
             for(int i=0;i<3;i++)if(over(218+i*300,386,244,53) && game.buy(i))play(3);
-            if(over(394,532,492,53))game.enter();
+            if(over(394,532,492,53))advance();
         }else if(mode==Won && over(428,445,424,53))menu();
-        else if(mode==Ready?over(476,533,328,53):over(428,445,424,53))game.enter();
+        else if(mode==Ready?over(476,533,328,53):over(428,445,424,53))advance();
     }
 };
 
@@ -350,7 +526,19 @@ int main(int argc,char** argv){
             if(i>0){a.game.enter();a.game.stage=i-1;a.game.wave=2;a.game.mobs.clear();a.game.spawn();}
             if(i==2){a.game.mode=Market;a.game.mobs.clear();a.game.gold=125;}
             if(i==3){a.game.meteor=.48f;a.game.target=480;}
+            if(i==1){a.mouse={72,408};a.aiming=true;}
+            if(i==2){a.page=Arena::World;a.lang=0;}
+            if(i==3){a.page=Arena::Prologue;a.game.mode=Ready;}
             a.draw();rt.display();rt.getTexture().copyToImage().saveToFile("preview"+to_string(i)+".png");
+        }
+        a.menu();a.advance();a.advance();
+        for(int z:{2,1,0,2}){
+            a.pos=a.goal=a.gates[z];a.travel(.01f,0,0);a.advance();
+            if(z==2 && !a.seals){if(a.page!=Arena::World)return 2;continue;}
+            if(a.page!=Arena::Chapter)return 3;
+            a.advance();
+            if(a.game.mode!=Fight || a.game.stage!=z)return 4;
+            if(z!=2){a.game.mode=Market;a.advance();}
         }
         return 0;
     }
@@ -365,7 +553,10 @@ int main(int argc,char** argv){
         sf::Event ev;
         while(window.pollEvent(ev)){
             if(ev.type==sf::Event::Closed)window.close();
-            if(ev.type==sf::Event::LostFocus && g.mode==Fight)g.mode=Paused;
+            if(ev.type==sf::Event::LostFocus && g.mode==Fight){g.mode=Paused;a.aiming=false;}
+            if(ev.type==sf::Event::MouseButtonReleased && ev.mouseButton.button==sf::Mouse::Left && a.aiming){
+                input.slash=true;a.aiming=false;
+            }
             if(ev.type==sf::Event::MouseMoved || ev.type==sf::Event::MouseButtonPressed){
                 a.mouse=window.mapPixelToCoords(sf::Mouse::getPosition(window));
                 if(ev.type==sf::Event::MouseButtonPressed && ev.mouseButton.button==sf::Mouse::Left)a.click();
@@ -373,6 +564,11 @@ int main(int argc,char** argv){
             if(ev.type!=sf::Event::KeyPressed)continue;
             auto k=ev.key.code;
             if(k==K::T)a.lang=(a.lang+1)%3;
+            if(a.page!=Arena::ArenaPage){
+                if(k==K::Enter)a.advance();
+                if(k==K::Escape){if(a.page==Arena::Chapter)a.page=Arena::World;else if(a.page==Arena::Prologue)a.menu();}
+                continue;
+            }
             if(g.mode==Ready){
                 if(k==K::A||k==K::Left)a.select(g.role-1);
                 if(k==K::D||k==K::Right)a.select(g.role+1);
@@ -380,7 +576,7 @@ int main(int argc,char** argv){
                 if(k==K::R)g.level=(g.level+1)%4;
             }
             if(k==K::B && (g.mode==Paused||g.mode==Lost||g.mode==Won))a.menu();
-            if(k==K::Enter){if(g.mode==Won)a.menu();else g.enter();}
+            if(k==K::Enter)a.advance();
             if(k==K::Escape){
                 if(g.mode==Fight)g.mode=Paused;
                 else if(g.mode==Paused)g.enter();
@@ -388,7 +584,7 @@ int main(int argc,char** argv){
             }
             if(k==K::X && (g.mode==Paused||g.mode==Lost||g.mode==Won))window.close();
             if(k==K::M){
-                a.silent=!a.silent;
+                a.silent=!a.silent;if(a.silent)a.voice.stop();
                 if(a.audio)a.music.setVolume(a.silent?0:14);
             }
             if(g.mode==Market && k>=K::Num1 && k<=K::Num3 && g.buy(k-K::Num1))a.play(3);
@@ -402,10 +598,13 @@ int main(int argc,char** argv){
         input.guard=K::isKeyPressed(a.classic?K::E:K::F);
         input.heavy=K::isKeyPressed(a.classic?K::W:K::L);
         input.drop=K::isKeyPressed(K::S);
-        input.slash=K::isKeyPressed(a.classic?K::Q:K::J);
+        input.slash|=K::isKeyPressed(a.classic?K::Q:K::J);
         a.moving=input.move!=0;
         float dt=std::min(.05f,clock.restart().asSeconds());
-        do{
+        a.mouse=window.mapPixelToCoords(sf::Mouse::getPosition(window));
+        input.aimX=a.mouse.x;input.aimY=a.mouse.y;
+        if(a.page==Arena::World && window.hasFocus())a.travel(dt,input.move,int(K::isKeyPressed(K::S)||K::isKeyPressed(K::Down))-int(K::isKeyPressed(K::W)||K::isKeyPressed(K::Up)));
+        if(a.page==Arena::ArenaPage)do{
             float step=std::min(dt,1.f/120);a.update(step,input);dt-=step;
             input.jump=input.burst=input.potion=input.dodge=false;
         }while(dt>0);

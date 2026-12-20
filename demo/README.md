@@ -15,6 +15,12 @@ Kaynak koddan derlemek için [w64devkit x64](https://github.com/skeeto/w64devkit
 
 Derleme betiği 64 bit MinGW gerektirir. SFML başlıkları, kitaplıkları ve DLL dosyaları depoda bulunur. `-Test` seçeneği savaş, alışveriş ve yeniden başlatma testlerini de çalıştırır.
 
+## Çalınan Şafak
+
+Başlangıçta hikâyeyi ve kontrol rehberini okuyup Enter ile haritaya geç. WASD, yön tuşları veya fare ile Şafak Vadisi'ni gez. Üç sandığın her birinde 12 altın var. Orman ve geçit kapılarından istediğine yaklaş, Enter ile gir. Savaşlar ayrı arenalarda gerçekleşir. İki mührü toplayınca Kül Kalesi açılır.
+
+Okçu için farenin sol tuşunu basılı tut, çizgiyi hedefe yöneltip bırak. Klavye saldırıları da imleci kullanır. Ok yağmuru imlecin yatay konumuna düşer. Karakterlerin kısa savaş sesleri sentezlenmiştir.
+
 ## Oynanış
 
 Başlangıç ekranında A/D ile kahramanı, R ile zorluğu, T ile dili, C ile tuş düzenini seç. Fareyle satırlardaki oklara da tıklayabilirsin. Türkçe, İngilizce ve Almanca arasında oyun sırasında T ile geçebilirsin. Kolay, Normal, Zor ve Kâbus seviyelerinde canavarların canı, hasarı ve saldırı hızı değişir.
@@ -35,6 +41,11 @@ Enter ile başla veya devam et. Esc ile duraklat. Duraklatma ekranında B ana me
 
 ## Görseller ve ses
 
-Canavarlar, yedek şövalye ve manzaralar `Art.hpp` içinde tanımlandı. Ses efektleri çalışma anında üretilir. [Pixelify Sans](https://github.com/google/fonts/tree/main/ofl/pixelifysans) yazı tipi SIL Open Font License 1.1 ile dağıtılır. Lisans [OFL.txt](OFL.txt) dosyasındadır.
+Temel canavarlar, yedek şövalye ve manzaralar `Art.hpp` içinde tanımlandı. Ses efektleri çalışma anında üretilir. [Pixelify Sans](https://github.com/google/fonts/tree/main/ofl/pixelifysans) yazı tipi SIL Open Font License 1.1 ile dağıtılır. Lisans [OFL.txt](OFL.txt) dosyasındadır.
 
 Eski oyundan `bin/image` altındaki Fire Knight, Leaf Archer, Ground Monk, BladeKeeper, Water ve Wind klasörleri ile `bin/music/moonlight.ogg` yerelde varsa demo bunları otomatik kullanır. Bu isteğe bağlı dosyalar GitHub'a eklenmedi. Kaynakları [Chierit](https://chierit.itch.io/) ve [Ansimuz](https://ansimuz.itch.io/action-music-pack-1). Temiz kurulumda çizimle oluşturulan şövalye ve ses efektleri kullanılır.
+
+
+### Bölge muhafızları
+
+[Chierit](https://chierit.itch.io/) tarafından hazırlanan [Demon Slime](https://chierit.itch.io/boss-demon-slime) ve [Frost Guardian](https://chierit.itch.io/boss-frost-guardian) ücretsiz animasyonları [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisanslıdır. demo/guardians içindeki kareler eski oyun arşivinden alınmış, adlandırılmış ve oyun içinde ölçeklenip yansıtılmıştır. Bu görsellerin lisansı koddan ayrıdır.
