@@ -1,3 +1,7 @@
+## [HOTA • Canavar Avı](demo/README.md)
+
+Windows x64 için gerçek zamanlı 2D demo. [Derleme ve kontroller](demo/README.md) · 3 bölüm, 9 dalga, 4 canavar türü ve market.
+
 <!-- Improved compatibility of back to top link: See: https://github.com/othneildrew/Best-README-Template/pull/73 -->
 <a name="readme-top"></a>
 <!--
