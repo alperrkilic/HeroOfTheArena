@@ -17,20 +17,19 @@ Derleme betiği 64 bit MinGW gerektirir. SFML başlıkları, kitaplıkları ve D
 
 ## Oynanış
 
-Ayışığı Ormanı, Kristal Geçidi ve Kül Kalesi'nde üçer dalga var. Son dalgada Köz kralının göktaşından kaç. Kırmızı çizgi düşmanın vuracağı alanı gösterir. Zamanında zıplayarak yer saldırılarından kaçabilir veya atılarak kısa süreli dokunulmazlık kazanabilirsin.
+Başlangıç ekranında A/D ile kahramanı, R ile zorluğu, T ile dili, C ile tuş düzenini seç. Fareyle satırlardaki oklara da tıklayabilirsin. Türkçe, İngilizce ve Almanca arasında oyun sırasında T ile geçebilirsin. Kolay, Normal, Zor ve Kâbus seviyelerinde canavarların canı, hasarı ve saldırı hızı değişir.
 
-| Tuş | İşlev |
-| --- | --- |
-| A / D veya yön tuşları | Hareket ve yön değiştirme |
-| Boşluk veya W | Zıpla |
-| J | Kılıç saldırısı. Seri saldırı için basılı tut |
-| K | 60 enerjiyle iki yöne alan saldırısı. Kılıçla her isabette 14 enerji kazanırsın |
-| Shift | Atıl |
-| Q | En fazla 40 can yenile |
-| M | Sesi kapat veya aç |
-| Esc | Duraklat veya devam et |
-| 1 / 2 / 3 | Markette kılıç, zırh veya iksir satın al |
-| Enter | Başla, sonraki bölüme geç veya yeniden dene |
+| Eylem | Modern | Klasik |
+| --- | --- | --- |
+| Hızlı saldırı | J | Q |
+| Ağır saldırı | L | W |
+| Savunma | F | E |
+| Özel saldırı (60 enerji) | K | R |
+| İksir | Q | H |
+
+A/D veya yön tuşlarıyla ilerle. Boşluk ile zıpla, S ile platformdan aşağı in, Shift ile atıl. Tam isabetten önce savunma yaparsan hasarı önleyip enerji kazanırsın. Savunmayı sürdürmek enerji harcar. Ateş Şövalyesi alan hasarı verir. Okçu ağır saldırıda ok yağdırır, özel atışı düşmanı bağlar. Keşiş sersemletir, Kılıç Ustası seri vurur. Su iyileşir, Rüzgâr geçici dokunulmazlık kazanır.
+
+Enter ile başla veya devam et. Esc ile duraklat. Duraklatma ekranında B ana menüye döner ve koşuyu sıfırlar. M sesi açar veya kapatır. Markette 1, 2 ve 3 ile alışveriş yap.
 
 İlk iki bölümün ardından market açılır. Kılıç her seviyede 6 saldırı verir, zırh her darbeyi 4 azaltır. En fazla 5 iksir taşıyabilirsin. Yeni bölüme tam canla başlarsın. Kaybedince o bölümün başındaki altın ve iksir miktarına dönersin. İlerleme oyun kapatılınca sıfırlanır.
 
@@ -38,5 +37,4 @@ Ayışığı Ormanı, Kristal Geçidi ve Kül Kalesi'nde üçer dalga var. Son d
 
 Canavarlar, yedek şövalye ve manzaralar `Art.hpp` içinde tanımlandı. Ses efektleri çalışma anında üretilir. [Pixelify Sans](https://github.com/google/fonts/tree/main/ofl/pixelifysans) yazı tipi SIL Open Font License 1.1 ile dağıtılır. Lisans [OFL.txt](OFL.txt) dosyasındadır.
 
-Eski oyundan `bin/image/Fire Knight` ve `bin/music/Battle Encounter.ogg` yerelde varsa demo bunları otomatik kullanır. Bu isteğe bağlı dosyalar GitHub'a eklenmedi. Kaynakları [Chierit](https://chierit.itch.io/) ve [Ansimuz](https://ansimuz.itch.io/action-music-pack-1). Temiz kurulumda çizimle oluşturulan şövalye ve ses efektleri kullanılır.
-
+Eski oyundan `bin/image` altındaki Fire Knight, Leaf Archer, Ground Monk, BladeKeeper, Water ve Wind klasörleri ile `bin/music/moonlight.ogg` yerelde varsa demo bunları otomatik kullanır. Bu isteğe bağlı dosyalar GitHub'a eklenmedi. Kaynakları [Chierit](https://chierit.itch.io/) ve [Ansimuz](https://ansimuz.itch.io/action-music-pack-1). Temiz kurulumda çizimle oluşturulan şövalye ve ses efektleri kullanılır.

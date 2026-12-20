@@ -4,7 +4,23 @@
 
 using namespace hota;
 int main(){
-    Campaign g;
+    Campaign ptest;ptest.enter();
+    Input jump;jump.jump=true;ptest.tick(.01f,jump);
+    for(int i=0;i<80;i++)ptest.tick(.01f,{});
+    assert(ptest.h.grounded && ptest.h.y==395);
+    Input down;down.drop=true;ptest.tick(.01f,down);
+    for(int i=0;i<45;i++)ptest.tick(.01f,{});
+    assert(ptest.h.y==floorY);
+    for(int r=0;r<6;r++){
+        Campaign t;t.role=r;t.enter();t.mobs[0].x=405;
+        Input strong;strong.heavy=true;t.tick(.01f,strong);
+        for(int i=0;i<50;i++)t.tick(.01f,{});
+        assert(!t.mobs.empty() && t.mobs.front().hp<t.maxHp(Slime));
+        t.h.block=.1f;t.hurt(20);assert(t.h.hp==100);
+    }
+    Campaign nightmare;nightmare.level=3;
+    assert(nightmare.maxHp(King)>ptest.maxHp(King));
+    Campaign g;g.level=0;
     assert(!g.buy(0));
     g.enter();
     for(int i=0;i<60*45 && g.mode==Fight;i++)g.tick(1.f/60,{});
@@ -32,8 +48,9 @@ int main(){
         for(int i=0;i<fps*180 && a.mode!=Won;i++){
             if(a.mode==Market){
                 ++shops;
-                assert(a.buy(0));assert(a.buy(1));a.enter();
+                assert(a.buy(0));assert(a.buy(1));while(a.potions<5 && a.gold>=15)a.buy(2);a.enter();
             }
+            if(a.mode!=Fight)std::cerr<<fps<<" "<<a.stage<<" "<<a.wave<<" "<<a.kills<<std::endl;
             assert(a.mode==Fight);
             Input in;
             auto& h=a.h;
@@ -46,8 +63,9 @@ int main(){
                 in.burst=h.energy>=60 && std::abs(dx)<245;
                 in.slash=std::abs(dx)<175;
                 in.potion=h.hp<64;
-                in.jump=nearest->timer>0 && nearest->timer<.25f;
-                in.dodge=a.meteor>0 && a.meteor<.2f;
+                in.drop=a.h.y<=395;in.jump=nearest->timer>0 && nearest->timer<.25f;
+                in.dodge=(a.meteor>0 && a.meteor<.2f) || (nearest->timer>0 && nearest->timer<.12f && std::abs(nearest->aim-h.x)<85);
+                for(auto b:a.shots)if(b.type<2 && std::abs(b.x-h.x)<100)in.guard=true;
             }
             a.tick(1.f/fps,in);
         }
@@ -56,3 +74,5 @@ int main(){
         a.enter();assert(a.mode==Ready && a.gold==0 && a.stage==0);
     }
 }
+
+

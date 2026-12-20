@@ -28,20 +28,54 @@ inline const std::vector<std::vector<Kind>> waves[stages]={
     {{Golem},{Slime,Golem},{Bat,Golem,Bat}},
     {{Golem,Slime},{Bat,Bat,Golem},{King}}
 };
+struct Ledge {float x,y,w;};
+constexpr Ledge ledges[][3]={
+    {{105,395,240},{525,286,225},{920,395,240}},
+    {{185,385,230},{495,265,280},{840,360,240}},
+    {{65,380,270},{515,330,250},{950,380,265}}
+};
+struct Impact {float x,y,age;int clip;};
+struct Shot {float x,y,vx,vy,life; int power,type;};
 struct Monster {
     Kind kind;
     float x, timer=0, flash=0, wait=.4f;
     int hp, face=-1;
+    float aim=0,alt=0,stun=0,recover=0;
     float height() const {return kind==Bat ? 172.f : 0.f;}
 };
 struct Spark {float x,y,vx,vy,life; int type;};
-struct Input { int move=0; bool jump=false,slash=false,burst=false,dodge=false,potion=false; };
+struct Input { int move=0; bool jump=false,slash=false,burst=false,dodge=false,potion=false,heavy=false,guard=false,drop=false; };
 struct Hero {
     float x=270,y=floorY,vy=0,cool=0,inv=0,dash=0,dashCD=0,attack=0,nova=0;
+    float duration=.3f,block=0,hurt=0,fall=0;
+    int style=0;
+    bool grounded=true;
     int hp=100,energy=60,face=1;
 };
 struct Campaign {
     Hero h;
+    int role=0,level=1;
+    float death=0;
+    std::vector<Shot> shots;
+    std::vector<Impact> impacts;
+    int maxHp(Kind k)const{return int(species[k].hp*(1+.38f*level));}
+    float pace()const{return 1+.22f*level;}
+    void hurt(int amount){
+        if(h.inv>0)return;
+        int n=std::max(3,int(amount*(1+.32f*level))-armor*4);
+        if(h.block>0){
+            if(h.block<.22f){if(role==4)h.hp=std::min(100,h.hp+5);h.energy=std::min(100,h.energy+25);n=0;}
+            else if(h.energy>=8){h.energy-=8;n/=role==2?8:4;}
+            particles(h.x,h.y-65,1);
+        }
+        h.inv=.52f;shake=.12f;
+        if(n){h.hurt=.23f;h.hp=std::max(0,h.hp-n);particles(h.x,h.y-60,0);}
+        if(!h.hp){mode=Lost;death=0;}
+    }
+    void shoot(float x,float y,float tx,float ty,int type,int power,float speed){
+        float len=std::max(1.f,std::hypot(tx-x,ty-y));
+        shots.push_back({x,y,(tx-x)*speed/len,(ty-y)*speed/len,3,power,type});
+    }
     int stage=0,wave=0,gold=0,sword=0,armor=0,potions=2,kills=0;
     int savedGold=0,savedPotions=2,savedKills=0;
     float time=0,next=0,notice=0,shake=0,meteor=0,target=0;
@@ -61,7 +95,7 @@ struct Campaign {
             float x=i==1 ? (side>0?65:1215) : (side>0?985:295)+side*(i*95);
             if(std::abs(x-h.x)<185) x=side>0?800:480;
             if(kind==King){meteor=1.6f;target=h.x;}
-            mobs.push_back({kind,x,0,0,.4f+i*.32f,species[kind].hp,x>h.x?-1:1});
+            mobs.push_back({kind,x,0,0,.4f+i*.32f,maxHp(kind),x>h.x?-1:1});
             ++i;
         }
     }
@@ -72,7 +106,7 @@ struct Campaign {
         }else if(mode==Won){*this=Campaign();return;}
         else if(mode==Paused){mode=Fight;return;}
         else if(mode!=Ready)return;
-        h=Hero();wave=0;next=notice=shake=0;mobs.clear();sparks.clear();spawn();mode=Fight;
+        impacts.clear();shots.clear();h=Hero();wave=0;next=notice=shake=0;mobs.clear();sparks.clear();spawn();mode=Fight;
     }
     bool buy(int i){
         if(mode!=Market || i<0 || i>2)return false;
@@ -88,75 +122,131 @@ struct Campaign {
     void tick(float dt,Input in){
         if(mode==Paused)return;
         time+=dt;notice-=dt;shake=std::max(0.f,shake-dt);
+        if(mode==Lost)death+=dt;
         if(mode!=Fight)return;
         for(auto& p:sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=850*dt;p.life-=dt;}
         sparks.erase(std::remove_if(sparks.begin(),sparks.end(),[](auto p){return p.life<=0;}),sparks.end());
+        h.hurt-=dt;h.fall-=dt;
+        h.block=in.guard && h.attack<=0 && h.dash<=0?h.block+dt:0;
         h.cool-=dt;h.inv-=dt;h.dash-=dt;h.dashCD-=dt;h.attack-=dt;h.nova-=dt;
         if(in.move && h.dash<=0 && h.attack<=0)h.face=in.move;
         if(in.dodge && h.dashCD<=0){h.dash=.17f;h.inv=.32f;h.dashCD=1.15f;}
-        if(in.jump && h.y>=floorY)h.vy=-790;
+        if(in.drop)h.fall=.22f;
+        if(in.jump && h.grounded)h.vy=-790;
+        float old=h.y;
+        h.x=std::clamp(h.x+dt*(h.dash>0?1130*h.face:(h.block>0?125:role==5?440:355)*in.move),60.f,1220.f);
         h.vy+=1900*dt;
         h.y=std::min(floorY,h.y+h.vy*dt);
-        if(h.y==floorY)h.vy=0;
-        h.x=std::clamp(h.x+dt*(h.dash>0?1130*h.face:355*in.move),60.f,1220.f);
+        h.grounded=h.y>=floorY;
+        for(auto p:ledges[stage])
+            if(h.fall<=0 && old<=p.y && h.y>=p.y && h.x>=p.x && h.x<=p.x+p.w){
+                h.y=p.y;h.grounded=true;
+            }
+        if(h.grounded)h.vy=0;
         if(in.potion && h.hp<100 && potions>0){
             int heal=std::min(100-h.hp,40);
             --potions;h.hp+=heal;particles(h.x,h.y-70,2);say("+"+std::to_string(heal)+" can");
         }
         bool nova=in.burst && h.energy>=60 && h.cool<=0;
-        bool hit=(in.slash || nova) && h.cool<=0 && h.dash<=0;
+        bool hit=(in.slash || in.heavy || nova) && h.cool<=0 && h.dash<=0 && !in.guard;
         if(hit){
-            h.cool=nova?.65f:.36f;h.attack=.31f;
-            if(nova){h.nova=.4f;h.energy-=60;shake=.15f;}
+            h.style=nova?2:in.heavy?1:0;
+            h.duration=nova?.87f:in.heavy?.69f:role==3?.26f:.34f;
+            h.cool=h.duration+.045f;h.attack=h.duration;
+            if(nova){
+                h.nova=.4f;h.energy-=60;shake=.15f;
+                if(role==4)h.hp=std::min(100,h.hp+22);
+                if(role==5)h.inv=.85f;
+            }
+            if(role==1){
+                hit=false;
+                float best=1100,tx=h.x+h.face*800,ty=h.y-60;
+                for(auto& m:mobs){
+                    if(in.heavy && !nova)shoot(m.x,95,m.x,floorY,4,damage()*2,810);
+                    else if((m.x-h.x)*h.face>=-25 && std::abs(m.x-h.x)<best){
+                        best=std::abs(m.x-h.x);tx=m.x;ty=floorY-m.height()-35;
+                    }
+                }
+                if(nova || !in.heavy)shoot(h.x,h.y-66,tx,ty,nova?3:2,damage()*(nova?3:1),960);
+            }
+        }
+        for(auto& fx:impacts)fx.age+=dt;
+        impacts.erase(std::remove_if(impacts.begin(),impacts.end(),[](auto fx){return fx.age>.8f;}),impacts.end());
+        for(auto& b:shots){
+            b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+            if(b.type<2 && std::abs(b.x-h.x)<39 && std::abs(b.y-h.y+57)<68){
+                hurt(b.power);b.life=0;
+                if(mode==Lost)return;
+            }
         }
         for(auto& m:mobs){
             auto s=species[m.kind];
             float dx=h.x-m.x,d=std::abs(dx);
             m.flash-=dt;m.wait-=dt;
-            if(hit && (nova? d<310 : (d<185 && dx*h.face<48 && h.y>floorY-135-m.height()))){
-                m.hp-=nova?damage()*2:damage();m.flash=.12f;
-                if(!nova)h.energy=std::min(100,h.energy+14);
+            m.stun-=dt;m.recover-=dt;
+            int dealt=0;
+            for(auto& b:shots)if(b.life>0 && b.type>=2 && std::abs(b.x-m.x)<55 && std::abs(b.y-floorY+m.height()+42)<55){
+                impacts.push_back({m.x,floorY-m.height(),0,b.type+9});
+                b.life=0;dealt+=b.power;if(b.type==3)m.stun=1.6f;
+            }
+            if(hit && (nova? d<(role==5?470:330) : (d<(in.heavy?232:185) && dx*h.face<48 && h.y>floorY-150-m.height()))){
+                dealt=damage()*(nova?(role==0?4:3):in.heavy?2:1);
+                if(role==2 && (nova||in.heavy))m.stun=nova?1.6f:.38f;
+            }
+            if(dealt){
+                m.hp-=dealt;m.flash=.12f;
+                if(h.style!=2)h.energy=std::min(100,h.energy+14);
                 particles(m.x,floorY-50-m.height(),nova?1:0);
                 if(m.hp<=0){gold+=s.gold;++kills;continue;}
-                if(m.kind!=King)m.x=std::clamp(m.x+(dx<0?22:-22),55.f,1225.f);
+                if(m.kind!=King && m.timer<=0)m.x=std::clamp(m.x+(dx<0?22:-22),55.f,1225.f);
             }
+            if(m.stun>0)continue;
             if(m.kind==King){
                 meteor-=dt;
                 if(meteor>.85f)target=h.x;
                 if(meteor<=0){
                     particles(target,floorY-30,0);shake=.18f;
                     if(std::abs(h.x-target)<92 && h.inv<=0){
-                        h.hp=std::max(0,h.hp-24+armor*4);h.inv=.65f;
-                        if(!h.hp){mode=Lost;return;}
+                        hurt(24);if(mode==Lost)return;
                     }
-                    meteor=m.hp<s.hp/2?1.65f:2.55f;
+                    meteor=m.hp<maxHp(m.kind)/2?1.65f:2.55f;
                 }
             }
             if(m.timer>0){
-                m.timer-=dt;
+                m.timer-=dt*pace();
                 if(m.timer<=0){
-                    m.wait=m.kind==King?.44f:.85f;
-                    particles(m.x+m.face*s.reach*.65f,floorY-20-m.height(),0);
-                    if(h.inv<=0 && d<s.reach && dx*m.face>=-30 && (m.kind==Bat || h.y>floorY-95)){
-                        h.hp=std::max(0,h.hp-std::max(2,s.damage-4*armor));h.inv=.68f;
-                        shake=.23f;particles(h.x,h.y-60,0);
-                        if(!h.hp){mode=Lost;return;}
+                    m.recover=.26f;
+                    m.wait=(m.kind==King?.44f:.92f)/pace();
+                    if(m.kind==Slime || m.kind==Bat){
+                        m.x=std::clamp(m.aim,55.f,1225.f);
+                        if(std::abs(m.x-h.x)<85 && std::abs(m.alt-h.y)<95)hurt(s.damage);
+                    }else{
+                        shake=.15f;
+                        for(int dir:{-1,1})shoot(m.x,floorY-24,m.x+dir*800,floorY-24,0,s.damage,380*pace());
+                        if(m.kind==King || level>=2 || h.y<floorY-100)shoot(m.x,floorY-95,h.x,h.y-60,1,s.damage,415*pace());
                     }
+                    particles(m.x,m.alt-35,0);
+                    if(mode==Lost)return;
                 }
             }else{
                 m.face=dx>0?1:-1;
-                if(d>s.reach*.66f){
+                float range=m.kind==Slime?325:m.kind==Bat?425:505;
+                if(d>range || (m.wait>0 && d>100)){
                     bool blocked=false;
                     for(auto& other:mobs)
                         if(other.hp>0 && other.height()==m.height() && (other.x-m.x)*m.face>0 &&
                            std::abs(other.x-m.x)<100 && std::abs(h.x-other.x)<d)blocked=true;
-                    if(!blocked)m.x+=m.face*dt*s.speed;
+                    if(!blocked)m.x+=m.face*dt*s.speed*pace();
                 }
-                else if(m.wait<=0)m.timer=s.windup;
+                else if(m.wait<=0){
+                    m.timer=s.windup;m.aim=h.x;m.alt=h.y;
+                }
             }
         }
+        shots.erase(std::remove_if(shots.begin(),shots.end(),[](auto b){return b.life<=0 || b.x<0 || b.x>1280 || b.y>535;}),shots.end());
         mobs.erase(std::remove_if(mobs.begin(),mobs.end(),[](auto m){return m.hp<=0;}),mobs.end());
         if(mobs.empty()){
+            shots.clear();
             meteor=0;
             next+=dt;
             if(next>.95f){
@@ -168,3 +258,5 @@ struct Campaign {
     }
 };
 }
+
+
